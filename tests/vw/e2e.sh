@@ -203,6 +203,11 @@ check "add in an organization collection" '{"org":"Azienda","collections":["Prog
     "$(item interno '{org, collections, username: .login.username}')"
 check "  and rbw reads it back" utente "$(rbw get interno --field username)"
 check "an organization item needs a collection" 1 "$(rbw add y --org Azienda --no-edit >/dev/null 2>&1; echo $?)"
+check "list --orgs" 'Azienda' "$(rbw list --orgs | cut -f2)"
+check "list --collections" 'Azienda Generale,Azienda Progetti' \
+    "$(rbw list --collections | cut -f2,3 | tr '\t' ' ' | sort | paste -sd,)"
+check "list --collections --raw" '["Generale","Progetti"]' \
+    "$(rbw list --collections --raw | jq -c '[.[].name] | sort')"
 check "unknown collection refused" 1 "$(rbw add y --org Azienda --collection Nope --no-edit >/dev/null 2>&1; echo $?)"
 
 rbw archive io

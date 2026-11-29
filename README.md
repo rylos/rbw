@@ -141,6 +141,7 @@ echo "$PW" | rbw add Example me --uri https://example.com --password-stdin \
     --totp otpauth://... --field pin=1234 --hidden-field token=abc --folder Web
 rbw add Card --type card                     # login, note, card, identity, ssh-key
 rbw add Wiki --org Acme --collection Engineering
+rbw list --orgs                              # ids, for names used twice; also --collections
 rbw edit Example                             # every field in your editor
 echo "$NEW" | rbw edit Example --password-stdin   # old password goes to the history
 rbw edit Example --rename Example2 --move-to Archive --favorite true

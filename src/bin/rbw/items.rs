@@ -1163,6 +1163,69 @@ fn generate_ssh_key() -> anyhow::Result<(String, String, String)> {
     Ok((private.trim_end().to_string(), public, fingerprint))
 }
 
+// ids to pass to `add --org` / `--collection` when names repeat
+pub fn org_list(raw: bool) -> anyhow::Result<()> {
+    crate::commands::unlock()?;
+    let db = crate::commands::load_db()?;
+    let vault = crate::commands::tui_vault(&db)?;
+    if raw {
+        let list: Vec<_> = vault
+            .organizations
+            .iter()
+            .map(|(id, name)| serde_json::json!({ "id": id, "name": name }))
+            .collect();
+        serde_json::to_writer_pretty(std::io::stdout(), &list)?;
+        println!();
+    } else {
+        for (id, name) in &vault.organizations {
+            println!("{id}\t{name}");
+        }
+    }
+    Ok(())
+}
+
+pub fn collection_list(raw: bool) -> anyhow::Result<()> {
+    crate::commands::unlock()?;
+    let db = crate::commands::load_db()?;
+    let vault = crate::commands::tui_vault(&db)?;
+    let org_name = |org_id: &str| {
+        vault
+            .organizations
+            .iter()
+            .find(|(id, _)| id == org_id)
+            .map_or("", |(_, name)| name.as_str())
+            .to_string()
+    };
+    if raw {
+        let list: Vec<_> = vault
+            .collections
+            .iter()
+            .map(|c| {
+                serde_json::json!({
+                    "id": c.id,
+                    "name": c.name,
+                    "organizationId": c.org_id,
+                    "organization": org_name(&c.org_id),
+                    "readOnly": c.read_only,
+                })
+            })
+            .collect();
+        serde_json::to_writer_pretty(std::io::stdout(), &list)?;
+        println!();
+    } else {
+        for c in &vault.collections {
+            let read_only = if c.read_only { "\tread only" } else { "" };
+            println!(
+                "{}\t{}\t{}{read_only}",
+                c.id,
+                org_name(&c.org_id),
+                c.name
+            );
+        }
+    }
+    Ok(())
+}
+
 pub fn folder_list(raw: bool) -> anyhow::Result<()> {
     crate::commands::unlock()?;
 

@@ -297,6 +297,19 @@ enum Opt {
         fields: Vec<String>,
         #[structopt(long, help = "Display output as JSON")]
         raw: bool,
+        #[arg(
+            long,
+            conflicts_with_all = ["fields", "collections"],
+            help = "List the organizations instead, with their ids"
+        )]
+        orgs: bool,
+        #[arg(
+            long,
+            conflicts_with = "fields",
+            help = "List the collections instead, with their ids, \
+                organization and whether they are read only"
+        )]
+        collections: bool,
     },
 
     #[command(about = "Display the password for a given entry")]
@@ -752,7 +765,15 @@ fn main() {
         Opt::Sync => commands::sync(),
         Opt::Tui { settings } => tui::run(settings),
         Opt::TypeAfterExit => typer::type_after_exit_child(),
-        Opt::List { fields, raw } => commands::list(&fields, raw),
+        Opt::List {
+            orgs: true, raw, ..
+        } => items::org_list(raw),
+        Opt::List {
+            collections: true,
+            raw,
+            ..
+        } => items::collection_list(raw),
+        Opt::List { fields, raw, .. } => commands::list(&fields, raw),
         Opt::Get {
             find_args,
             field,
