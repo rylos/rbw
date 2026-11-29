@@ -589,17 +589,24 @@ impl Item {
                 .and_then(serde_json::Value::as_array)
                 .cloned()
                 .unwrap_or_default();
+            // decoded by raw position: the form skips entries without a
+            // uri, so its positions don't index the stored array
+            let decoded = old_uris
+                .iter()
+                .map(|uri| {
+                    uri.get("uri")
+                        .map(|v| self.decrypt(v))
+                        .transpose()
+                        .map(Option::flatten)
+                })
+                .collect::<anyhow::Result<Vec<_>>>()?;
             let mut uris = vec![];
-            for uri in &new.uris {
-                let unchanged = old
-                    .uris
-                    .iter()
-                    .position(|old_uri| old_uri == uri)
-                    .and_then(|i| old_uris.get(i));
-                if let Some(unchanged) = unchanged {
-                    uris.push(unchanged.clone());
-                } else {
-                    uris.push(self.new_uri(uri)?);
+            for (uri, raw) in
+                new.uris.iter().zip(match_uris(&decoded, &new.uris))
+            {
+                match raw.and_then(|i| old_uris.get(i)) {
+                    Some(unchanged) => uris.push(unchanged.clone()),
+                    None => uris.push(self.new_uri(uri)?),
                 }
             }
             login["uris"] = serde_json::Value::Array(uris);
@@ -1048,6 +1055,32 @@ pub fn set_favorite(id: &str, favorite: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
+// an id matches exactly; a name must match only one entry, since names
+// aren't unique and the wrong collection could share a secret with the
+// wrong people
+fn unique_by_id_or_name<'a>(
+    entries: &[(&'a str, &str)],
+    wanted: &str,
+    what: &str,
+) -> anyhow::Result<&'a str> {
+    if let Some((id, _)) = entries.iter().find(|(id, _)| *id == wanted) {
+        return Ok(id);
+    }
+    let named: Vec<&str> = entries
+        .iter()
+        .filter(|(_, name)| *name == wanted)
+        .map(|(id, _)| *id)
+        .collect();
+    match named.as_slice() {
+        [] => Err(anyhow::anyhow!("no {what} named '{wanted}'")),
+        [id] => Ok(id),
+        ids => Err(anyhow::anyhow!(
+            "more than one {what} is named '{wanted}': pass its id instead ({})",
+            ids.join(", ")
+        )),
+    }
+}
+
 // the organization (by name or id) and the ids of the named collections
 pub fn resolve_collections(
     org: &str,
@@ -1056,19 +1089,26 @@ pub fn resolve_collections(
     crate::commands::unlock()?;
     let db = crate::commands::load_db()?;
     let vault = crate::commands::tui_vault(&db)?;
-    let org = vault
+    let orgs: Vec<(&str, &str)> = vault
         .organizations
         .iter()
-        .find(|(id, name)| id == org || name == org)
-        .map(|(id, _)| id.clone())
-        .ok_or_else(|| anyhow::anyhow!("no organization named '{org}'"))?;
+        .map(|(id, name)| (id.as_str(), name.as_str()))
+        .collect();
+    let org = unique_by_id_or_name(&orgs, org, "organization")?.to_string();
     let mut ids = vec![];
     for name in names {
+        let in_org: Vec<(&str, &str)> = vault
+            .collections
+            .iter()
+            .filter(|c| c.org_id == org)
+            .map(|c| (c.id.as_str(), c.name.as_str()))
+            .collect();
+        let id = unique_by_id_or_name(&in_org, name, "collection")?;
         let found = vault
             .collections
             .iter()
-            .find(|c| c.org_id == org && (&c.id == name || &c.name == name))
-            .ok_or_else(|| anyhow::anyhow!("no collection named '{name}'"))?;
+            .find(|c| c.org_id == org && c.id == id)
+            .expect("the id comes from this list");
         if found.read_only {
             return Err(anyhow::anyhow!(
                 "the collection '{name}' is read only"
@@ -1814,6 +1854,25 @@ fn parse_form(contents: &str, kind: Kind) -> anyhow::Result<Form> {
     Ok(form)
 }
 
+// for each new uri, the stored entry it keeps (by its position in the raw
+// array), if one has the same text; each entry is used once, so duplicates
+// keep their own match settings
+fn match_uris(
+    decoded: &[Option<String>],
+    new: &[String],
+) -> Vec<Option<usize>> {
+    let mut used = vec![false; decoded.len()];
+    new.iter()
+        .map(|uri| {
+            let i = decoded.iter().enumerate().position(|(i, old)| {
+                !used[i] && old.as_deref() == Some(uri.as_str())
+            })?;
+            used[i] = true;
+            Some(i)
+        })
+        .collect()
+}
+
 fn login_values<'a>(
     form: &'a mut Form,
     key: &str,
@@ -2047,6 +2106,43 @@ mod tests {
                 .unwrap_err()
                 .to_string();
         assert!(!err.contains("recovery kit"), "{err}");
+    }
+
+    #[test]
+    fn test_unique_by_id_or_name() {
+        let entries = [("id1", "Shared"), ("id2", "Shared"), ("id3", "Team")];
+        assert_eq!(
+            unique_by_id_or_name(&entries, "Team", "c").unwrap(),
+            "id3"
+        );
+        assert_eq!(
+            unique_by_id_or_name(&entries, "id2", "c").unwrap(),
+            "id2"
+        );
+        let err = unique_by_id_or_name(&entries, "Shared", "collection")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("id1, id2"), "{err}");
+        assert!(unique_by_id_or_name(&entries, "nope", "c").is_err());
+    }
+
+    #[test]
+    fn test_match_uris_by_raw_position() {
+        let decoded = vec![
+            Some("https://a".to_string()),
+            None, // a stored entry with a null uri
+            Some("https://b".to_string()),
+            Some("https://b".to_string()),
+        ];
+        let new: Vec<String> =
+            ["https://b", "https://c", "https://b", "https://a"]
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+        assert_eq!(
+            match_uris(&decoded, &new),
+            vec![Some(2), None, Some(3), Some(0)]
+        );
     }
 
     #[test]
