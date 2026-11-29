@@ -69,7 +69,7 @@ pub async fn run(
         }
         suspended = now_suspended;
 
-        if settings.lock_on_idle && tick % IDLE_EVERY == 0 {
+        if settings.lock_on_idle && tick.is_multiple_of(IDLE_EVERY) {
             if let Some(idle) = session_idle().await {
                 if idle && !was_idle {
                     log::info!("the session went idle, locking");
