@@ -142,6 +142,26 @@ check "get --raw lists attachments" '["bin.dat","text.txt"]' "$(rbw get --raw fl
 rbw attachment rm flags --name text.txt
 check "attachment rm" '["bin.dat"]' "$(rbw get --raw flags | jq -c '[.attachments[].file_name]')"
 
+echo "== master password reprompt and attachments"
+# the agent decrypts an attachment without its own key with the entry's keys:
+# a protected secret repackaged as one came back without the reprompt, and so
+# did one decrypted with the entry's own key passed as the attachment key
+bw mkkeyed guarded reprompt >/dev/null
+rbw sync
+printf '#!/bin/sh\necho call >> %s/reprompt.log\nexec %s "$@"\n' "$WORK" "$ROOT/tests/vw/pinentry-test" >"$WORK/bin/pinentry-reprompt"
+chmod +x "$WORK/bin/pinentry-reprompt"
+rbw config set pinentry "$WORK/bin/pinentry-reprompt"
+rbw unlock
+GUARDED=$(rbw list --fields id,name | awk '$2 == "guarded" {print $1}')
+: >"$WORK/reprompt.log"
+smuggle() { python3 -I "$ROOT/tests/vw/smuggle.py" "$(db)" "$GUARDED" "$1"; }
+check "reprompt: a secret sent as a keyless attachment is refused" error "$(smuggle keyless)"
+check "  without asking" 0 "$(wc -l <"$WORK/reprompt.log")"
+check "  the entry key as attachment key asks the master password" "plain 1" "$(smuggle itemkey) $(wc -l <"$WORK/reprompt.log")"
+rbw config set pinentry "$ROOT/tests/vw/pinentry-test"
+rbw unlock
+rbw rm --permanent guarded
+
 echo "== folders, trash"
 rbw folder add Empty
 rbw folder rename Empty Renamed

@@ -17,7 +17,7 @@ official apps. Based on [rbw](https://github.com/doy/rbw) by Jesse Luehrs.
 * **Replaces the official desktop client** for daily use, and **rofi-rbw** if
   you like: the TUI copies and also types credentials into the previous
   window.
-* Tested against Vaultwarden 1.37: `tests/vw/e2e.sh` runs 179 checks against
+* Tested against Vaultwarden 1.37: `tests/vw/e2e.sh` runs 185 checks against
   a throwaway server and verifies every write with an independent decryptor.
 
 ![rbw tui](docs/screenshots/main.png)

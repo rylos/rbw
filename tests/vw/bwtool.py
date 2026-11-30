@@ -71,7 +71,7 @@ elif cmd == "mkkeyed":
     e = lambda s: enc_raw(s.encode(), k)
     req("POST", "/api/ciphers", {
         "type": 1, "name": e(sys.argv[5]), "notes": e("nota keyed"), "key": enc_raw(ikey, ukey),
-        "encryptedFor": sync["profile"]["id"], "favorite": True, "reprompt": 0,
+        "encryptedFor": sync["profile"]["id"], "favorite": True, "reprompt": 1 if sys.argv[6:7] == ["reprompt"] else 0,
         "login": {"username": e("ku"), "password": e("kp"), "totp": None,
                   "uris": [{"uri": e("https://keyed.example"), "match": None}],
                   "fido2Credentials": [{"credentialId": e("cred"), "keyType": e("public-key"), "keyAlgorithm": e("ECDSA"),

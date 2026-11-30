@@ -42,6 +42,8 @@ async fn tokio_main(
             notifications_handler,
             master_password_reprompt: std::collections::HashSet::new(),
             master_password_reprompt_initialized: false,
+            reprompt_entry_keys: std::collections::HashSet::new(),
+            keyless_attachment_entry_keys: std::collections::HashSet::new(),
             last_environment: rbw::protocol::Environment::from_process(),
             api_key: None,
             login_expired_notified: false,

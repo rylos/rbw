@@ -1271,6 +1271,19 @@ pub async fn decrypt_attachment(
                 .context("failed to decrypt attachment key")?,
         )
     } else {
+        // without its own key an attachment is decrypted with the entry's
+        // keys, so the data could be any secret those keys encrypt,
+        // repackaged: accept it only if the synced entries have such an
+        // attachment, and reprompt if any entry using the same keys asks for
+        // it (the client can't be trusted to say which entry this is)
+        if !state.has_keyless_attachment(org_id, entry_key) {
+            return Err(anyhow::anyhow!(
+                "no attachment without its own key uses these keys"
+            ));
+        }
+        if state.needs_entry_keys_reprompt(org_id, entry_key) {
+            master_password_reprompt(environment).await?;
+        }
         keys
     };
     let plaintext = rbw::cipherstring::decrypt_bytes(&attachment_key, &data)

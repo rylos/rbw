@@ -11,6 +11,12 @@ pub struct State {
     pub notifications_handler: crate::notifications::Handler,
     pub master_password_reprompt: std::collections::HashSet<[u8; 32]>,
     pub master_password_reprompt_initialized: bool,
+    // the keys (organization and per-item key) of the entries that have
+    // master password reprompt enabled, and of those with an attachment
+    // without its own key: such an attachment is decrypted with the entry's
+    // keys, so a request for it could carry any secret those keys encrypt
+    pub reprompt_entry_keys: std::collections::HashSet<[u8; 32]>,
+    pub keyless_attachment_entry_keys: std::collections::HashSet<[u8; 32]>,
 
     // this is stored here specifically for the use of the ssh agent, because
     // requests made to the ssh agent don't include an environment, and so we
@@ -152,6 +158,20 @@ impl State {
         entries: &[rbw::db::Entry],
     ) {
         self.master_password_reprompt.clear();
+        self.reprompt_entry_keys.clear();
+        self.keyless_attachment_entry_keys.clear();
+        for entry in entries {
+            let hash = entry_keys_hash(
+                entry.org_id.as_deref(),
+                entry.key.as_deref(),
+            );
+            if entry.attachments.iter().any(|a| a.key.is_none()) {
+                self.keyless_attachment_entry_keys.insert(hash);
+            }
+            if entry.master_password_reprompt() {
+                self.reprompt_entry_keys.insert(hash);
+            }
+        }
 
         let mut hasher = sha2::Sha256::new();
         let mut insert = |s: Option<&str>| {
@@ -201,6 +221,11 @@ impl State {
             for attachment in &entry.attachments {
                 insert(attachment.key.as_deref());
             }
+
+            // the per-item key decrypts all of the above: passed as an
+            // attachment key with the user's or organization's keys, it
+            // would hand them out
+            insert(entry.key.as_deref());
         }
 
         self.master_password_reprompt_initialized = true;
@@ -211,6 +236,28 @@ impl State {
         sha256.update(cipherstring);
         let hash: [u8; 32] = sha256.finalize().into();
         self.master_password_reprompt.contains(&hash)
+    }
+
+    // whether the synced entries have an attachment without its own key
+    // encrypted with these keys
+    pub fn has_keyless_attachment(
+        &self,
+        org_id: Option<&str>,
+        entry_key: Option<&str>,
+    ) -> bool {
+        self.keyless_attachment_entry_keys
+            .contains(&entry_keys_hash(org_id, entry_key))
+    }
+
+    // whether any entry encrypted with these keys has master password
+    // reprompt enabled
+    pub fn needs_entry_keys_reprompt(
+        &self,
+        org_id: Option<&str>,
+        entry_key: Option<&str>,
+    ) -> bool {
+        self.reprompt_entry_keys
+            .contains(&entry_keys_hash(org_id, entry_key))
     }
 
     pub fn master_password_reprompt_initialized(&self) -> bool {
@@ -227,4 +274,22 @@ impl State {
     ) {
         self.last_environment = environment;
     }
+}
+
+fn entry_keys_hash(
+    org_id: Option<&str>,
+    entry_key: Option<&str>,
+) -> [u8; 32] {
+    let mut sha256 = sha2::Sha256::new();
+    for part in [org_id, entry_key] {
+        match part {
+            Some(s) => {
+                sha256.update([1]);
+                sha256.update(s.len().to_le_bytes());
+                sha256.update(s);
+            }
+            None => sha256.update([0]),
+        }
+    }
+    sha256.finalize().into()
 }
