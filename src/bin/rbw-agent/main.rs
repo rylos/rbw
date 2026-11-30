@@ -2,6 +2,8 @@ use anyhow::Context as _;
 
 mod actions;
 mod agent;
+#[cfg(feature = "clipboard")]
+mod clipboard;
 mod daemon;
 mod debugger;
 mod notifications;
@@ -51,12 +53,6 @@ async fn tokio_main(
             soft_locked: false,
             pin_failures: 0,
             tui_session: None,
-            #[cfg(feature = "clipboard")]
-            clipboard: arboard::Clipboard::new()
-                .inspect_err(|e| {
-                    log::warn!("couldn't create clipboard context: {e}");
-                })
-                .ok(),
         }));
 
     let agent =
@@ -76,6 +72,14 @@ fn real_main() -> anyhow::Result<()> {
         env_logger::Env::default().default_filter_or("info"),
     )
     .init();
+
+    #[cfg(feature = "clipboard")]
+    if std::env::args()
+        .nth(1)
+        .is_some_and(|arg| arg == "--clipboard")
+    {
+        return clipboard::helper(std::env::args().nth(2).as_deref());
+    }
 
     let no_daemonize = std::env::args()
         .nth(1)

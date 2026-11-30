@@ -17,7 +17,7 @@ official apps. Based on [rbw](https://github.com/doy/rbw) by Jesse Luehrs.
 * **Replaces the official desktop client** for daily use, and **rofi-rbw** if
   you like: the TUI copies and also types credentials into the previous
   window.
-* Tested against Vaultwarden 1.37: `tests/vw/e2e.sh` runs 185 checks against
+* Tested against Vaultwarden 1.37: `tests/vw/e2e.sh` runs 190 checks against
   a throwaway server and verifies every write with an independent decryptor.
 
 ![rbw tui](docs/screenshots/main.png)
@@ -173,7 +173,9 @@ if the entry changed elsewhere.
 * **Fixes:** writes failing with 422 on Vaultwarden 1.34+ (#385), edits
   corrupting entries with their own key (#364) or wiping them from an empty
   stdin (#377), cache read while being rewritten, several pinentries for
-  commands started together.
+  commands started together, copying broken when the agent had started
+  without a display (from ssh or a script). Copied values are marked as
+  secrets, so clipboard managers keep them out of their history.
 
 For everything inherited from rbw (configuration, profiles, SSH agent, 2FA,
 `rbw inject`), see the [upstream README](https://github.com/doy/rbw#readme).

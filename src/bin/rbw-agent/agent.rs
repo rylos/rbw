@@ -274,7 +274,7 @@ async fn handle_request(
         rbw::protocol::Action::ClipboardStore { text, clear_after } => {
             crate::actions::clipboard_store(
                 sock,
-                state.clone(),
+                &environment,
                 text,
                 *clear_after,
             )

@@ -44,9 +44,6 @@ pub struct State {
     pub pin_failures: u8,
     // the login session whose rbw tui passed the tui_auth check
     pub tui_session: Option<u32>,
-
-    #[cfg(feature = "clipboard")]
-    pub clipboard: Option<arboard::Clipboard>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

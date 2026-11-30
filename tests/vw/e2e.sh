@@ -162,6 +162,21 @@ rbw config set pinentry "$ROOT/tests/vw/pinentry-test"
 rbw unlock
 rbw rm --permanent guarded
 
+echo "== clipboard"
+# the agent used to open the clipboard when it started: started from ssh or
+# a script, without a display, it never copied anything afterwards
+if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-paste >/dev/null; then
+    rbw stop-agent
+    env -u WAYLAND_DISPLAY -u DISPLAY rbw unlock
+    rbw get -c flags
+    check "clipboard: copies with an agent started without a display" "$(rbw get flags)" "$(wl-paste -n)"
+    check "  marked as a secret for clipboard managers" 1 "$(wl-paste -l | grep -c x-kde-passwordManagerHint)"
+    check "  a client without a display gets an error" 1 "$(env -u WAYLAND_DISPLAY -u DISPLAY rbw get -c flags 2>&1 | grep -c 'no display')"
+    wl-copy --clear
+else
+    echo "skip (no wayland display)"
+fi
+
 echo "== folders, trash"
 rbw folder add Empty
 rbw folder rename Empty Renamed
