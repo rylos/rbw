@@ -1,26 +1,53 @@
-# rbw-enhanced
+<h1 align="center">rbw-enhanced</h1>
 
-An unofficial [Bitwarden](https://bitwarden.com/) client for Linux: a fast
-terminal UI, full read and write access to the vault, and unlocking like the
-official apps. Based on [rbw](https://github.com/doy/rbw) by Jesse Luehrs.
+<h3 align="center">A fast, full read-write Bitwarden client for the Linux terminal.</h3>
 
-* **Face unlock with [howdy](https://github.com/boltgolt/howdy)**, which
-  doesn't work with the official desktop client on current polkit, plus
-  fingerprint, PIN or password.
-* **Opens by itself at login** if you want: the master password can be kept
-  sealed by `systemd-creds` (with the TPM when there is one) or in the
-  Secret Service, and the face is asked only to open the TUI.
-* **Drop-in replacement for rbw.** Same commands, options and config, and the
-  read output (`rbw list --raw`, `rbw get --raw`, ...) is unchanged, so
-  scripts and tools like [rofi-rbw](https://github.com/fdw/rofi-rbw) keep
-  working.
-* **Replaces the official desktop client** for daily use, and **rofi-rbw** if
-  you like: the TUI copies and also types credentials into the previous
-  window.
-* Tested against Vaultwarden 1.37: `tests/vw/e2e.sh` runs 190 checks against
-  a throwaway server and verifies every write with an independent decryptor.
+<p align="center">
+A terminal UI that opens in a blink, every edit the official apps can make, and unlocking
+like they do: face, fingerprint, PIN or password.<br>
+A drop-in replacement for <a href="https://github.com/doy/rbw">rbw</a>, by Jesse Luehrs, whose commands and output it keeps.
+</p>
 
-![rbw tui](docs/screenshots/main.png)
+<p align="center">
+  <a href="https://aur.archlinux.org/packages/rbw-enhanced"><img alt="AUR" src="https://img.shields.io/aur/version/rbw-enhanced?label=AUR"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-1.88%2B-orange">
+  <img alt="Tested with Vaultwarden 1.37" src="https://img.shields.io/badge/Vaultwarden-1.37-175ddc">
+  <img alt="Linux" src="https://img.shields.io/badge/Linux-any%20distro-333">
+</p>
+
+<p align="center">
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#the-tui"><b>TUI</b></a> ·
+  <a href="#unlocking"><b>Unlocking</b></a> ·
+  <a href="#writing-to-the-vault"><b>Writing</b></a> ·
+  <a href="https://github.com/doy/rbw#readme"><b>rbw docs</b></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/main.png" alt="rbw tui" width="100%">
+</p>
+
+An unofficial client for [Bitwarden](https://bitwarden.com/) and Vaultwarden servers. Search
+and copy from the terminal UI, script everything from the command line, and replace the
+official desktop client for daily use.
+
+## Why rbw-enhanced
+
+- **Face unlock that works.** With [ryface](https://github.com/rylos/ryface) or howdy, plus
+  fingerprint, PIN or password, through polkit. The official desktop client can't use howdy
+  on current polkit.
+- **Unlocked when you need it.** The master password can be sealed by `systemd-creds` (with
+  the TPM when there is one) or kept in the Secret Service, so the vault opens at login and
+  the face is asked only to open the TUI.
+- **Drop-in for rbw.** Same commands, options and config. The read output (`rbw list --raw`,
+  `rbw get --raw`, ...) is unchanged, so scripts and tools like
+  [rofi-rbw](https://github.com/fdw/rofi-rbw) keep working.
+- **Replaces the desktop client, and rofi-rbw if you like.** The TUI copies credentials and
+  also types them into the previous window.
+- **Safe writes.** Edits re-encrypt only what changed and keep everything else, passkeys and
+  attachments included. `tests/vw/e2e.sh` runs 190 checks against a throwaway Vaultwarden
+  1.37 and verifies every write with an independent decryptor.
 
 ## Install
 
@@ -114,7 +141,7 @@ the agent.
 | Lock when idle, on sleep | `lock_on_idle true`, `lock_on_sleep true` (from logind) |
 | Timeout action: lock / log out | `timeout_action lock` / `forget` |
 | Unlock with PIN | `rbw pin set` (argon2id, 5 attempts) |
-| Unlock with system authentication | `system_auth true` (polkit: howdy, fprintd, password) |
+| Unlock with system authentication | `system_auth true` (polkit: face, fingerprint, password) |
 | Require master password on restart (off) | `rbw remember-password`: the master password is sealed with `systemd-creds` (TPM2 when present) or the Secret Service |
 | | `auto_unlock true`: unlock with the saved password without asking |
 | | `tui_auth true`: system authentication once per login session to open the TUI |
@@ -131,8 +158,10 @@ rbw config set tui_auth true
 rbw config set lock_timeout never
 ```
 
-System authentication needs a polkit action and, for howdy, two small system
-changes: see [contrib/polkit](contrib/polkit/README.md).
+System authentication needs a polkit action and a face or fingerprint module in
+the polkit PAM stack: [ryface](https://github.com/rylos/ryface) works as it is,
+howdy needs two small system changes. See
+[contrib/polkit](contrib/polkit/README.md).
 
 ## Writing to the vault
 

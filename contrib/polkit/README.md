@@ -1,8 +1,9 @@
 # Biometric unlock
 
 `rbw config set system_auth true` makes the agent unlock through polkit
-instead of asking for the master password: polkit runs its `polkit-1` PAM stack as root, so face (howdy) or
-fingerprint (fprintd) modules work, and your desktop's polkit agent shows the
+instead of asking for the master password: polkit runs its `polkit-1` PAM stack as root, so face
+([ryface](https://github.com/rylos/ryface), howdy) or fingerprint (fprintd)
+modules work, and your desktop's polkit agent shows the
 dialog. Cancelling it falls back to the master password.
 
 1. Install the action (root):
@@ -12,9 +13,10 @@ dialog. Cancelling it falls back to the master password.
 2. Add your biometric module to the polkit stack, if it isn't there already.
    Most distributions leave `polkit-1` on plain password authentication, which
    is also why the official desktop client's biometric unlock ignores howdy.
+   With ryface: `sudo ryface pam enable polkit-1`, and skip step 3. For howdy,
    `polkit-1.pam` is an example for Arch; start from your distribution's file.
 
-3. polkit 127 and newer run the authentication in the sandboxed
+3. Howdy only: polkit 127 and newer run the authentication in the sandboxed
    `polkit-agent-helper@.service`, which can't see any device, so howdy fails
    with "not possible to open camera" and polkit asks for the password. Let it
    through (this is also what breaks the official client's biometric unlock):
