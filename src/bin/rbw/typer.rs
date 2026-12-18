@@ -350,7 +350,18 @@ fn run_with_input(
     args: &[&str],
     input: &str,
 ) -> anyhow::Result<()> {
-    let mut child = std::process::Command::new(cmd)
+    let mut command = std::process::Command::new(cmd);
+    if cmd == "dotool" {
+        // dotool presses the keys of a US keyboard unless told the layout:
+        // on an Italian one "?" came out as "_"
+        if let Some((layout, variant)) = keyboard_layout() {
+            command.env("DOTOOL_XKB_LAYOUT", layout);
+            if !variant.is_empty() {
+                command.env("DOTOOL_XKB_VARIANT", variant);
+            }
+        }
+    }
+    let mut child = command
         .args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
@@ -373,4 +384,163 @@ fn run_with_input(
         ));
     }
     Ok(())
+}
+
+// The keyboard layout in use, as xkb layout and variant names, for dotool:
+// what the user set for dotool wins, then the desktop's active layout, then
+// the system's. None leaves dotool on its default, the US layout.
+fn keyboard_layout() -> Option<(String, String)> {
+    if std::env::var_os("DOTOOL_XKB_LAYOUT").is_some() {
+        return None;
+    }
+    let output = |cmd: &str, args: &[&str]| {
+        std::process::Command::new(cmd)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+        if let Some(found) = output("hyprctl", &["devices", "-j"])
+            .and_then(|out| hyprland_layout(&out))
+        {
+            return Some(found);
+        }
+    }
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    if desktop.contains("KDE") {
+        let read = |key: &str| {
+            output(
+                "kreadconfig6",
+                &["--file", "kxkbrc", "--group", "Layout", "--key", key],
+            )
+            .unwrap_or_default()
+        };
+        if let Some(found) =
+            list_entry(&read("LayoutList"), &read("VariantList"), 0)
+        {
+            return Some(found);
+        }
+    }
+    if desktop.contains("GNOME") {
+        if let Some(found) = output(
+            "gsettings",
+            &["get", "org.gnome.desktop.input-sources", "sources"],
+        )
+        .and_then(|out| gnome_layout(&out))
+        {
+            return Some(found);
+        }
+    }
+    if let Ok(layout) = std::env::var("XKB_DEFAULT_LAYOUT") {
+        let variant =
+            std::env::var("XKB_DEFAULT_VARIANT").unwrap_or_default();
+        if let Some(found) = list_entry(&layout, &variant, 0) {
+            return Some(found);
+        }
+    }
+    output("localectl", &["status"]).and_then(|out| localectl_layout(&out))
+}
+
+// the entry at index of comma separated layouts and variants ("it,us")
+fn list_entry(
+    layouts: &str,
+    variants: &str,
+    index: usize,
+) -> Option<(String, String)> {
+    let layout = layouts.trim().split(',').nth(index)?.trim();
+    if layout.is_empty() || layout == "n/a" {
+        return None;
+    }
+    let variant = variants.trim().split(',').nth(index).unwrap_or("").trim();
+    Some((layout.to_string(), variant.to_string()))
+}
+
+// `hyprctl devices -j`: the main keyboard's active layout
+fn hyprland_layout(json: &str) -> Option<(String, String)> {
+    let devices: serde_json::Value = serde_json::from_str(json).ok()?;
+    let keyboards = devices.get("keyboards")?.as_array()?;
+    let keyboard = keyboards
+        .iter()
+        .find(|k| {
+            k.get("main").and_then(serde_json::Value::as_bool) == Some(true)
+        })
+        .or_else(|| keyboards.first())?;
+    let field = |name: &str| {
+        keyboard
+            .get(name)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+    };
+    let index = keyboard
+        .get("active_layout_index")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    list_entry(
+        field("layout"),
+        field("variant"),
+        usize::try_from(index).ok()?,
+    )
+}
+
+// gsettings: [('xkb', 'it'), ('xkb', 'us+intl')], the first one in use
+fn gnome_layout(sources: &str) -> Option<(String, String)> {
+    let start = sources.find("('xkb', '")? + "('xkb', '".len();
+    let rest = &sources[start..];
+    let source = &rest[..rest.find('\'')?];
+    let (layout, variant) = source.split_once('+').unwrap_or((source, ""));
+    list_entry(layout, variant, 0)
+}
+
+// localectl status: "X11 Layout: it" and "X11 Variant: ..."
+fn localectl_layout(status: &str) -> Option<(String, String)> {
+    let value = |key: &str| {
+        status
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(key))
+            .map_or("", str::trim)
+    };
+    list_entry(value("X11 Layout:"), value("X11 Variant:"), 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[allow(clippy::unnecessary_wraps)]
+    fn pair(layout: &str, variant: &str) -> Option<(String, String)> {
+        Some((layout.to_string(), variant.to_string()))
+    }
+
+    #[test]
+    fn test_keyboard_layouts() {
+        let hypr = r#"{"mice": [], "keyboards": [
+            {"name": "audio", "layout": "us", "variant": "", "main": false, "active_layout_index": 0},
+            {"name": "keychron", "layout": "it,us", "variant": ",intl", "main": true, "active_layout_index": 1}
+        ]}"#;
+        assert_eq!(hyprland_layout(hypr), pair("us", "intl"));
+        let hypr = r#"{"keyboards": [{"layout": "it", "variant": "", "main": true, "active_layout_index": 0}]}"#;
+        assert_eq!(hyprland_layout(hypr), pair("it", ""));
+        assert_eq!(hyprland_layout(r#"{"keyboards": []}"#), None);
+
+        assert_eq!(
+            gnome_layout("[('xkb', 'it'), ('xkb', 'us')]"),
+            pair("it", "")
+        );
+        assert_eq!(gnome_layout("[('xkb', 'us+intl')]"), pair("us", "intl"));
+        assert_eq!(gnome_layout("@a(ss) []"), None);
+
+        let status = "   System Locale: LANG=it_IT.UTF-8\n       VC Keymap: it\n      X11 Layout: it\n       X11 Model: pc105\n";
+        assert_eq!(localectl_layout(status), pair("it", ""));
+        assert_eq!(localectl_layout("X11 Layout: n/a"), None);
+
+        assert_eq!(
+            list_entry("de,fr", "nodeadkeys,", 0),
+            pair("de", "nodeadkeys")
+        );
+        assert_eq!(list_entry("", "", 0), None);
+    }
 }

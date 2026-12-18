@@ -104,6 +104,9 @@ click copies a word; Shift+drag still selects text in most terminals.
 
 Typing types with `dotool`, `wtype`, `ydotool` or `xdotool`, whichever is
 installed (on KDE Wayland `wtype` doesn't work: use `dotool` or `ydotool`).
+`dotool` gets the keyboard layout in use from Hyprland, KDE or GNOME (or
+`localectl`), so symbols come out right on non-US keyboards;
+`DOTOOL_XKB_LAYOUT`, when set, wins.
 Then the TUI quits, like rofi-rbw; `after_typing` (`F2` or `rbw config set
 after_typing quit|stay|hide`) can keep it open instead:
 
