@@ -37,10 +37,28 @@
               };
             in
             rustPlatform.buildRustPackage {
-              name = "rbw-enhanced";
+              pname = "rbw-enhanced";
+              version = (pkgs.lib.importTOML ./Cargo.toml).package.version;
               src = ./.;
               cargoLock = {
                 lockFile = ./Cargo.lock;
+              };
+
+              nativeBuildInputs = [ pkgs.installShellFiles ];
+              postInstall =
+                pkgs.lib.optionalString (pkgs.stdenv.buildPlatform.canExecute pkgs.stdenv.hostPlatform)
+                  ''
+                    installShellCompletion --cmd rbw \
+                      --bash <($out/bin/rbw gen-completions bash) \
+                      --fish <($out/bin/rbw gen-completions fish) \
+                      --zsh <($out/bin/rbw gen-completions zsh)
+                  '';
+
+              meta = {
+                description = "Unofficial Bitwarden client: TUI, full editing, face/fingerprint/PIN unlock";
+                homepage = "https://github.com/rylos/rbw";
+                license = pkgs.lib.licenses.mit;
+                mainProgram = "rbw";
               };
             };
         };

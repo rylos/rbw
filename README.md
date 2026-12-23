@@ -54,6 +54,7 @@ official desktop client for daily use.
 | | |
 |---|---|
 | Arch Linux | [`rbw-enhanced`](https://aur.archlinux.org/packages/rbw-enhanced) from the AUR (replaces `rbw`) |
+| Nix | `nix profile install github:rylos/rbw`, or `nix run github:rylos/rbw -- tui` to try it (flake contributed by the community) |
 | From source | `cargo build --release`, then copy `target/release/rbw` and `rbw-agent` to your `PATH` |
 | Windows | not natively: the agent needs Unix sockets and `fork`. Use WSL2 and install it there as on Linux, with `pinentry-curses` as the pinentry |
 
