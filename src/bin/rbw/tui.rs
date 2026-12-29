@@ -2740,14 +2740,6 @@ impl App {
                 ("F1", "help"),
             ]
         };
-        let mut spans = vec![];
-        for (k, what) in keys {
-            spans.push(Span::styled(*k, Style::new().fg(ACCENT).bold()));
-            spans.push(Span::styled(
-                format!(" {what}  "),
-                Style::new().fg(DIM),
-            ));
-        }
         let synced =
             self.last_sync.and_then(|t| t.elapsed().ok()).map_or_else(
                 || "never synced".to_string(),
@@ -2762,6 +2754,14 @@ impl App {
                 ),
             ])
             .split(area);
+        let mut spans = vec![];
+        for (k, what) in fitting_hints(keys, usize::from(cols[0].width)) {
+            spans.push(Span::styled(k, Style::new().fg(ACCENT).bold()));
+            spans.push(Span::styled(
+                format!(" {what}  "),
+                Style::new().fg(DIM),
+            ));
+        }
         f.render_widget(Paragraph::new(Line::from(spans)), cols[0]);
         f.render_widget(Paragraph::new(synced).fg(DIM), cols[1]);
     }
@@ -3365,6 +3365,25 @@ fn ago(d: std::time::Duration) -> String {
     }
 }
 
+// The hints that fit in the width, whole: the last one (help) always stays,
+// the ones before it go first.
+fn fitting_hints<'a>(
+    hints: &[(&'a str, &'a str)],
+    width: usize,
+) -> Vec<(&'a str, &'a str)> {
+    let mut hints = hints.to_vec();
+    while hints.len() > 1
+        && hints
+            .iter()
+            .map(|(k, what)| unicode_width(k) + unicode_width(what) + 3)
+            .sum::<usize>()
+            > width
+    {
+        hints.remove(hints.len() - 2);
+    }
+    hints
+}
+
 fn unicode_width(s: &str) -> usize {
     ratatui::text::Span::raw(s).width()
 }
@@ -3384,4 +3403,17 @@ fn wrap_chars(chars: &[char], width: usize) -> Vec<(usize, usize)> {
     }
     rows.push((start, chars.len()));
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_fitting_hints() {
+        let hints = [("↵", "actions"), ("^P", "copy"), ("F1", "help")];
+        assert_eq!(fitting_hints(&hints, 29), hints);
+        assert_eq!(fitting_hints(&hints, 28), [hints[0], hints[2]]);
+        assert_eq!(fitting_hints(&hints, 3), [hints[2]]);
+    }
 }
