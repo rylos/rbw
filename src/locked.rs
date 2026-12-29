@@ -6,6 +6,8 @@ static REGION_LOCK_WORKS: std::sync::OnceLock<bool> =
     std::sync::OnceLock::new();
 
 pub struct Vec {
+    // before `data`: fields drop in this order, and the region has to be
+    // unlocked while it is still allocated
     _lock: Option<region::LockGuard>,
     data: Box<arrayvec::ArrayVec<u8, LEN>>,
 }
