@@ -1,8 +1,9 @@
 #!/bin/bash
 # The README screenshots: a throwaway Vaultwarden on port 8224 with neutral
-# sample data, `rbw tui` in a foot window, grim for the capture.
+# sample data, `rbw tui` in a detached tmux, drawn at 2x by headless chromium.
 #
-#   tests/vw/screenshots.sh        # needs docker, foot, grim and Hyprland
+#   tests/vw/screenshots.sh        # needs docker, tmux, chromium, zopflipng
+#                                  # and the JetBrainsMono Nerd Font
 #
 # Writes docs/screenshots/*.png. Nothing touches the real profile.
 set -euo pipefail
@@ -14,7 +15,7 @@ OUT=$ROOT/docs/screenshots
 export RBW_PROFILE=rbwshot RBW_TEST_PIN=$PW
 export PATH="$ROOT/target/debug:$PATH"
 WORK=$(mktemp -d)
-trap 'rbw stop-agent 2>/dev/null || true; docker rm -fv vw-shot >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+trap 'tmux -L rbwshot kill-server 2>/dev/null || true; rbw stop-agent 2>/dev/null || true; docker rm -fv vw-shot >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 
 (cd "$ROOT" && cargo build -q)
 docker rm -fv vw-shot >/dev/null 2>&1 || true
@@ -67,40 +68,43 @@ rbw get Netflix >/dev/null
 rbw sync
 
 mkdir -p "$OUT"
+TM=(tmux -L rbwshot -f /dev/null)
 shot() {
-    local name=$1
-    local geometry
-    geometry=$(hyprctl clients -j | jq -r '.[] | select(.class == "rbw-tui") | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' | head -1)
-    grim -g "$geometry" "$OUT/$name.png"
+    "${TM[@]}" capture-pane -p -e -t s >"$WORK/$1.ansi"
+    python3 -I "$ROOT/tests/vw/ansi2png.py" "$WORK/$1.ansi" "$OUT/$1.png" "$COLS" "$ROWS"
 }
-keys() { for k in "$@"; do wtype -k "$k"; sleep 0.25; done; }
-type_text() { wtype "$1"; sleep 0.5; }
+keys() { for k in "$@"; do "${TM[@]}" send-keys -t s "$k"; sleep 0.4; done; }
+text() { "${TM[@]}" send-keys -t s -l "$1"; sleep 0.6; }
+start() {
+    COLS=$1 ROWS=$2
+    "${TM[@]}" kill-server 2>/dev/null || true
+    "${TM[@]}" new-session -d -s s -x "$COLS" -y "$ROWS" \
+        "env COLORTERM=truecolor TERM=tmux-256color rbw tui; sleep 5"
+    "${TM[@]}" set -g status off
+    "${TM[@]}" set -g escape-time 0
+    "${TM[@]}" resize-window -t s -x "$COLS" -y "$ROWS"
+    sleep 2
+}
 
-# opaque, so the desktop behind doesn't show through
-foot --app-id rbw-tui -o colors-dark.alpha=1.0 env PATH="$PATH" RBW_PROFILE=rbwshot RBW_TEST_PIN="$PW" rbw tui &
-sleep 2
+start 160 34
 shot main
-type_text gith
-keys Tab
-wtype -M ctrl r -m ctrl; sleep 0.5
+# smaller terminals, readable at half the width of the page
+start 112 31
+text gith
+keys Tab C-r
 shot details
-keys Escape Escape
-sleep 0.3
-keys Return
-sleep 0.5
+start 112 31
+keys Enter
 shot actions
-keys Escape
-type_text new
-wtype -M ctrl n -m ctrl; sleep 0.5
-keys Right Down Right
-sleep 0.3
+start 112 31
+text new
+keys C-n Right Down Right
 shot new-item
-keys Escape
-wtype -M ctrl w -m ctrl; sleep 0.2
+start 112 31
+keys C-g
+shot generator
+start 112 31
 keys F2
-sleep 0.5
 shot settings
-keys Escape
-wtype -M ctrl c -m ctrl
-sleep 0.5
+"${TM[@]}" kill-server
 echo "screenshots in $OUT"
